@@ -1,0 +1,5 @@
+<resources>
+    <color name="background">#FF0F1416</color>
+    <!-- Projektfarbe aus dem HTL-Poster -->
+    <color name="ic_launcher_background">#FF00AACA</color>
+</resources>

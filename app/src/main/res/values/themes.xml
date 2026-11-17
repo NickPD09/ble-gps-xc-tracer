@@ -1,0 +1,6 @@
+<resources>
+    <!-- Nur das Fenster vor dem ersten Compose-Frame; die eigentliche Oberfläche färbt ui/Theme.kt -->
+    <style name="Theme.BleGps" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
