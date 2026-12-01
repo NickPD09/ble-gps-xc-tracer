@@ -5,6 +5,7 @@ import android.content.Context
 import android.location.Location
 import android.location.LocationManager
 import android.location.provider.ProviderProperties
+import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import at.htlybbs.blegps.model.GpsPosition
@@ -29,7 +30,7 @@ class MockLocationManager(private val context: Context) {
         return try {
             // Rest eines abgebrochenen Laufs entfernen; wirft, wenn keiner existiert
             runCatching { locationManager.removeTestProvider(PROVIDER) }
-            locationManager.addTestProvider(PROVIDER, providerProperties())
+            addTestProvider()
             locationManager.setTestProviderEnabled(PROVIDER, true)
             isActive = true
             null
@@ -63,14 +64,23 @@ class MockLocationManager(private val context: Context) {
         runCatching { locationManager.removeTestProvider(PROVIDER) }
     }
 
-    private fun providerProperties() = ProviderProperties.Builder()
-        .setHasSatelliteRequirement(true)
-        .setHasAltitudeSupport(true)
-        .setHasSpeedSupport(true)
-        .setHasBearingSupport(true)
-        .setPowerUsage(ProviderProperties.POWER_USAGE_LOW)
-        .setAccuracy(ProviderProperties.ACCURACY_FINE)
-        .build()
+    @Suppress("DEPRECATION")   // Android 10/11 kennen ProviderProperties noch nicht
+    private fun addTestProvider() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        locationManager.addTestProvider(
+            PROVIDER,
+            ProviderProperties.Builder()
+                .setHasSatelliteRequirement(true)
+                .setHasAltitudeSupport(true)
+                .setHasSpeedSupport(true)
+                .setHasBearingSupport(true)
+                .setPowerUsage(ProviderProperties.POWER_USAGE_LOW)
+                .setAccuracy(ProviderProperties.ACCURACY_FINE)
+                .build(),
+        )
+    } else {
+        // gleiche Eigenschaften: Netz, Satellit, Mobilfunk, Kosten, Höhe, Geschwindigkeit, Richtung, Strom, Genauigkeit
+        locationManager.addTestProvider(PROVIDER, false, true, false, false, true, true, true, ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_FINE)
+    }
 
     companion object {
         val PROVIDER: String = LocationManager.GPS_PROVIDER

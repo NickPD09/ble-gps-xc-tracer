@@ -86,7 +86,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,9 +109,7 @@ import at.htlybbs.blegps.navigation.Route
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -149,8 +146,6 @@ fun MapScreen(vm: MainViewModel, onOpenDevices: () -> Unit) {
     val source by vm.source.collectAsStateWithLifecycle()
     val nav by vm.navState.collectAsStateWithLifecycle()
     val online by vm.online.collectAsStateWithLifecycle()
-    val airspaceData by vm.airspaceData.collectAsStateWithLifecycle()
-    val airspaceAlerts by vm.airspaceAlerts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val styleUrl = when (settings.mapStyle) {
@@ -163,8 +158,6 @@ fun MapScreen(vm: MainViewModel, onOpenDevices: () -> Unit) {
     var follow by rememberSaveable { mutableStateOf(true) }
     var zoomedToFix by remember { mutableStateOf(false) }
     var styleFailed by remember { mutableStateOf(false) }
-    var airspaceJson by remember { mutableStateOf<String?>(null) }
-    var appliedAirspaceJson by remember { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     val routeColor = MaterialTheme.colorScheme.primary.toArgb()
     val destColor = MaterialTheme.colorScheme.tertiary.toArgb()
@@ -193,8 +186,8 @@ fun MapScreen(vm: MainViewModel, onOpenDevices: () -> Unit) {
             )
 
             // Kartenstil laden (auch bei Wechsel Hell/Dunkel); danach Route-, Ziel- und Positionsebenen einrichten
-            // Kein Internet und kein zwischengespeicherter Stil: schlichter Ersatzstil, damit Lufträume, Route und
-            // Position trotzdem sichtbar sind. Kommt das Netz zurück, wird der normale Stil erneut versucht.
+            // Kein Internet und kein zwischengespeicherter Stil: schlichter Ersatzstil, damit Route und Position
+            // trotzdem sichtbar sind. Kommt das Netz zurück, wird der normale Stil erneut versucht.
             // Ohne Netz meldet MapLibre oft keinen Fehler, sondern wartet – daher zusätzlich ein Zeitlimit. Den
             // Online-Stil erst wieder laden, wenn sein Server antwortet (ein Fehlversuch leert die Karte für Sekunden).
             LaunchedEffect(online, styleFailed) {
@@ -203,9 +196,6 @@ fun MapScreen(vm: MainViewModel, onOpenDevices: () -> Unit) {
                     if (runCatching { Http.getUnthrottled(styleUrl) }.isSuccess) styleFailed = false
                 }
             }
-            LaunchedEffect(airspaceData.airspaces) {
-                airspaceJson = withContext(Dispatchers.Default) { airspaceGeoJson(airspaceData.airspaces) }
-            }
             LaunchedEffect(map, styleUrl, styleFailed) {
                 val m = map ?: return@LaunchedEffect
                 style = null
@@ -213,9 +203,6 @@ fun MapScreen(vm: MainViewModel, onOpenDevices: () -> Unit) {
                 m.setStyle(builder) { loaded ->
                     addTerrainLayers(loaded, dark)
                     setTerrain(loaded, settings.showTerrain, settings.heightMap, dark)
-                    addAirspaceLayers(loaded, dark, airspaceJson)
-                    appliedAirspaceJson = airspaceJson
-                    setAirspaceVisible(loaded, settings.showAirspace)
                     addRouteLayers(loaded, routeColor, destColor)
                     activateLocation(context, m, loaded)
                     style = loaded
@@ -230,16 +217,6 @@ fun MapScreen(vm: MainViewModel, onOpenDevices: () -> Unit) {
             LaunchedEffect(style, settings.showTerrain, settings.heightMap) {
                 style?.let { setTerrain(it, settings.showTerrain, settings.heightMap, dark) }
             }
-            // Geänderte Luftraumdaten (Aktualisierung) in den bestehenden Stil übernehmen
-            LaunchedEffect(style, airspaceJson) {
-                val s = style ?: return@LaunchedEffect
-                val json = airspaceJson ?: return@LaunchedEffect
-                if (json !== appliedAirspaceJson) {
-                    setAirspaceGeoJson(s, json)
-                    appliedAirspaceJson = json
-                }
-            }
-            LaunchedEffect(style, settings.showAirspace) { style?.let { setAirspaceVisible(it, settings.showAirspace) } }
             // Geneigte Ansicht; beim Folgen über die Positionsanzeige, damit das Folgen nicht abbricht
             LaunchedEffect(style, settings.tiltView) {
                 val m = map ?: return@LaunchedEffect
@@ -285,12 +262,10 @@ fun MapScreen(vm: MainViewModel, onOpenDevices: () -> Unit) {
             LaunchedEffect(nav.navigating) { if (nav.navigating) follow = true }
 
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Luftraumwarnung hat Vorrang vor allem anderen
-                AirspaceBanner(airspaceAlerts)
                 if (nav.navigating || nav.arrived) InstructionCard(nav) else SearchPanel(vm)
                 SourceChip(source, provider.mockActive)
                 if (!online) Banner(Icons.Filled.CloudOff, "Keine Internetverbindung – Karte nur aus dem Zwischenspeicher, Suche und Routen nicht verfügbar")
-                if (!source.fresh) NoFixBanner(source, provider.running, onOpenDevices, settings.airspaceWarnings)
+                if (!source.fresh) NoFixBanner(source, provider.running, onOpenDevices)
             }
 
             if (settings.heightMap) HeightLegend(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 40.dp))
@@ -406,6 +381,15 @@ private fun addRouteLayers(style: Style, routeColor: Int, destColor: Int) {
             PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
         )
     )
+}
+
+/**
+ * Neue Ebenen unter die Positionsanzeige legen. Beim ersten Stil gibt es sie noch nicht (dann obenauf); nach einem
+ * Stilwechsel (Hell/Dunkel, Ersatzstil ohne Internet) legt MapLibre die Positionsebenen vor unserem Rückruf neu an.
+ */
+private fun addBelowLocation(style: Style, layer: org.maplibre.android.style.layers.Layer) {
+    val below = org.maplibre.android.location.LocationComponentConstants.SHADOW_LAYER.takeIf { style.getLayer(it) != null }
+    if (below != null) style.addLayerBelow(layer, below) else style.addLayer(layer)
 }
 
 private fun drawRoute(style: Style, route: Route?, destination: Place?) {
@@ -642,7 +626,7 @@ private fun Banner(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun NoFixBanner(source: SourceState, connected: Boolean, onOpenDevices: () -> Unit, airspaceWarnings: Boolean) {
+private fun NoFixBanner(source: SourceState, connected: Boolean, onOpenDevices: () -> Unit) {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) {
         Column(Modifier.padding(12.dp)) {
             Text(source.message, style = MaterialTheme.typography.titleSmall)
@@ -651,9 +635,6 @@ private fun NoFixBanner(source: SourceState, connected: Boolean, onOpenDevices: 
                 else "Sobald ein GPS-Fix vorliegt, erscheint deine Position.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (airspaceWarnings) {
-                Text("Luftraumwarnungen sind ohne aktuelle Position ausgesetzt.", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-            }
             if (!connected) {
                 Text(
                     "XC Tracer verbinden",
@@ -711,7 +692,7 @@ private fun BottomPanel(vm: MainViewModel, source: SourceState, nav: NavigationS
                         }
                     }
                     Text(
-                        if (profile == TravelProfile.DIRECT) "Gerade Linie – ohne Rücksicht auf Lufträume, Gelände und Wind. Eingezeichnete Lufträume beachten."
+                        if (profile == TravelProfile.DIRECT) "Gerade Linie – ohne Rücksicht auf Lufträume, Gelände und Wind."
                         else "Straßen- und Wegnavigation – nicht für die Luftfahrt geeignet.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

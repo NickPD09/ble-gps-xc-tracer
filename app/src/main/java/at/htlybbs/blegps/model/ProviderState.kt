@@ -1,6 +1,5 @@
 package at.htlybbs.blegps.model
 
-import at.htlybbs.blegps.airspace.AirspaceAlert
 import java.util.UUID
 
 enum class MockStatus(val label: String) {
@@ -55,7 +54,6 @@ data class ProviderState(
     val lastMockUpdateAtMs: Long? = null,   // SystemClock.elapsedRealtime() der letzten erfolgreichen Einspeisung
     val rawLogFile: String? = null,
     val events: List<String> = emptyList(),
-    val airspaceAlerts: List<AirspaceAlert> = emptyList(),   // Lufträume um die Tracer-Position (nur bei aktueller Position)
 ) {
     /** Test-Provider ist aktiv: Android verwendet simulierte Standorte dieser App. */
     val mockActive: Boolean get() = mockStatus == MockStatus.WAITING || mockStatus == MockStatus.UPDATING

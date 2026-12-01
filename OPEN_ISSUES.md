@@ -1,6 +1,6 @@
 # Offene Punkte
 
-Stand: 20.10.2026. Ergebnisse von Gerätetests hier eintragen (Datum, Wer, Ergebnis) und erledigte Punkte abhaken.
+Stand: 24.11.2026. Ergebnisse von Gerätetests hier eintragen (Datum, Wer, Ergebnis) und erledigte Punkte abhaken.
 Entscheidungen zusätzlich in `1.1_Projektmanagement/1.1.5_Projektkoordination_durchfuehren/GPS_Entscheidungen.md` festhalten.
 
 ## 0. Befund aus dem Rohdaten-Log vom 20.10.2026
@@ -42,7 +42,7 @@ Log exportieren und nach `app/src/test/resources/logs/` legen (Test H10).
 | Nr. | Frage | Hinweis |
 |---|---|---|
 | B1 | Build | Erledigt 20.10.2026: `assembleDebug`, `lintDebug` und 102 Unit-Tests erfolgreich (Gradle-Wrapper auf 8.14.3 angehoben, weil 8.11.1 unter JDK 24 nicht startet). Lauf am Teamrechner mit Android Studio wiederholen. |
-| B2 | Mindest-Android-Version | Umgesetzt: Android 12 (Vorgabe). Das technische Konzept nannte Android 10 (T4). Im Team bestätigen. |
+| B2 | Mindest-Android-Version | Seit v1.3 (24.11.2026): Android 10 wie im technischen Konzept (T4). Pfade für Android 10/11 (Bluetooth über Standortberechtigung, älterer Test-Provider) nur per Lint geprüft – Test V1–V7 auf echten Handys. |
 | B3 | Genauigkeitsangabe | `$XCTRC` enthält keinen HDOP → feste Annahme 10 m. Mit Test G4 beurteilen, ggf. Wert anpassen. |
 | B4 | Zeitstempel | `Location.time` = Empfangszeit am Handy (nicht die GNSS-Zeit des Tracers). Die GNSS-Zeit wird angezeigt. |
 | B5 | Google Maps mit Test-Provider allein | Test G5 zeigt, ob der Fused-Mock nötig ist (Risiko R3 im Handbuch). |
@@ -56,11 +56,11 @@ Log exportieren und nach `app/src/test/resources/logs/` legen (Test H10).
 | B13 | APK-Größe | Erledigt 20.10.2026: Release-Build mit R8 und nur ARM-Bibliotheken, ca. 26 MB (Debug-APK weiter ca. 108 MB). Veröffentlicht als GitHub-Release `NickPD09/ble-gps-xc-tracer` v1.0. |
 | B15 | Release-Build nur im Emulator geprüft | R8-verkleinerte APK im Emulator über ARM-Übersetzung getestet (Karte, Suche, Navigation, Einstellungen). Auf einem echten Handy erneut prüfen, besonders Bluetooth (Test H1–H4). |
 | B14 | Luftfahrt | Die Navigation ist Straßen-/Wegrouting. Eine Luftfahrtnavigation ist ausdrücklich nicht umgesetzt (Nicht-Ziel, Sicherheitsrisiko). |
-| B16 | Luftraumdaten (v1.1) | openAIP ohne NOTAMs, Aktivierungszeiten und kurzfristige Sperren; Flugflächen mit der GPS-Höhe genähert; Grenzen über Grund ohne Geländemodell. Nur Orientierung – so auch bei der Präsentation sagen. Lizenz CC BY-NC 4.0 (nicht kommerziell, Quellenangabe in den Einstellungen). |
-| B17 | Luftraum-Region | Eingebaut sind AT und Nachbarländer im Raum 45,4–50,2° N / 8,0–18,8° O. Außerhalb gibt es weder Lufträume noch Warnungen. |
+| B16 | ~~Luftraumdaten (v1.1)~~ entfallen: Lufträume in v1.3 entfernt (Besprechung 24.11.2026) | openAIP ohne NOTAMs, Aktivierungszeiten und kurzfristige Sperren; Flugflächen mit der GPS-Höhe genähert; Grenzen über Grund ohne Geländemodell. Nur Orientierung – so auch bei der Präsentation sagen. Lizenz CC BY-NC 4.0 (nicht kommerziell, Quellenangabe in den Einstellungen). |
+| B17 | ~~Luftraum-Region~~ entfallen (v1.3) | Eingebaut sind AT und Nachbarländer im Raum 45,4–50,2° N / 8,0–18,8° O. Außerhalb gibt es weder Lufträume noch Warnungen. |
 | B18 | Karten-Renderer | Mit dem Standardpaket von MapLibre 13 (Vulkan) stürzte die App im Emulator beim Verlassen der Karte ab → OpenGL-Paket `android-sdk-opengl`. Am echten Handy Reiterwechsel und Hintergrund/Vordergrund erneut prüfen. |
 | B20 | Luftlinie (v1.2) | Gerade Linie ohne Rücksicht auf Lufträume, Gelände und Wind; Restzeit nur nach aktueller Geschwindigkeit. Nur Orientierung – keine Luftfahrtnavigation. |
-| B19 | Zonennamen | Brauchen Schriftzeichen vom Kartenserver. Scheitert eine Anfrage (offline), fordert MapLibre sie bis zum App-Neustart nicht neu an. Flächen, Ränder und Warnungen sind davon nicht betroffen. |
+| B19 | ~~Zonennamen~~ entfallen (v1.3) | Brauchen Schriftzeichen vom Kartenserver. Scheitert eine Anfrage (offline), fordert MapLibre sie bis zum App-Neustart nicht neu an. Flächen, Ränder und Warnungen sind davon nicht betroffen. |
 
 ## C. Erforderliche Gerätetests
 
@@ -73,7 +73,7 @@ Siehe [TESTPLAN.md](TESTPLAN.md):
 - [ ] G1–G7 Google-Maps-Test (Woche 4, M5)
 - [x] Emulator-Smoke-Test Debug + Release (20.10.2026, Android 15): kein Absturz; Kartenfehler gefunden und behoben
 - [ ] K1–K5 Kartentest, N1–N7 Navigationstest am echten Handy (im Emulator mit simuliertem GPS bereits bestanden: K1 mit Handy-GPS, K2, N1–N4, N7)
-- [ ] Tests auf mindestens zwei Android-Versionen (z. B. 12 und 14/15), Risiko R5
+- [ ] Tests auf mindestens zwei Android-Versionen (z. B. 10/11 und 14/15) und verschiedenen Herstellern: V1–V7 (Version 1.3), Risiko R5
 - [x] Emulator-Test Version 1.1 (21.10.2026): Gelände, Lufträume mit Namen, Banner im Luftraum, offline, Stil-Neuversuch, Reiterwechsel – vier Fehler gefunden und behoben (TECHNICAL_DOCUMENTATION.md, Abschnitt 12)
-- [ ] L1–L9 Gelände- und Luftraumtest am echten Handy, besonders L4 (Annäherung), L7 (Warnung im Hintergrund) und L8 (Höhenband)
+- [ ] L1, L5, L6, L10 Geländetest am echten Handy (Luftraumtests entfallen seit v1.3)
 - [x] Unit-Tests mit Gradle ausgeführt (20.10.2026: 102/102; 21.10.2026: 116/116) – am Teamrechner mit Android Studio wiederholen

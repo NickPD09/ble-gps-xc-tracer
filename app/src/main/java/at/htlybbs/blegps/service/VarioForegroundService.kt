@@ -20,11 +20,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import at.htlybbs.blegps.MainActivity
 import at.htlybbs.blegps.R
-import at.htlybbs.blegps.airspace.AirspaceAlert
-import at.htlybbs.blegps.airspace.AirspaceAlertTracker
-import at.htlybbs.blegps.airspace.AirspaceMonitor
-import at.htlybbs.blegps.airspace.AirspaceRepository
-import at.htlybbs.blegps.airspace.AlertLevel
 import at.htlybbs.blegps.ble.BleConnectionManager
 import at.htlybbs.blegps.data.AppSettings
 import at.htlybbs.blegps.data.SettingsRepository
@@ -37,8 +32,6 @@ import at.htlybbs.blegps.model.MockStatus
 import at.htlybbs.blegps.model.NotifySelection
 import at.htlybbs.blegps.model.ParserStats
 import at.htlybbs.blegps.model.ProviderState
-import at.htlybbs.blegps.navigation.Instructions
-import at.htlybbs.blegps.navigation.LatLon
 import at.htlybbs.blegps.parser.NmeaParser
 import at.htlybbs.blegps.parser.ParseResult
 import at.htlybbs.blegps.parser.PositionMerger
@@ -79,8 +72,6 @@ class VarioForegroundService : Service() {
     private lateinit var mock: MockLocationManager
     private lateinit var fused: FusedLocationController
     private lateinit var logger: RawDataLogger
-    private lateinit var airspaces: AirspaceRepository
-    private val airspaceTracker = AirspaceAlertTracker()
 
     // Ab hier nur auf dem Worker-Thread verwendet
     private val buffers = HashMap<UUID, SentenceBuffer>()   // je abonnierter Characteristic ein eigener Zeilenpuffer
@@ -113,23 +104,15 @@ class VarioForegroundService : Service() {
         mock = MockLocationManager(this)
         fused = FusedLocationController(this) { message -> worker.post { onFusedError(message) } }
         logger = RawDataLogger(logDirectory(this))
-        airspaces = AirspaceRepository.get(this)
         ble = BleConnectionManager(this, worker, bleListener)
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "GPS-Provider", NotificationManager.IMPORTANCE_LOW)
         )
-        // Eigener, lauter Kanal: Luftraumwarnungen sollen auch bei ausgeschaltetem Bildschirm auffallen
-        notifications.createNotificationChannel(
-            NotificationChannel(AIRSPACE_CHANNEL_ID, "Luftraumwarnungen", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Warnt bei Annäherung an Sperr-, Gefahren- und Kontrollzonen"
-                enableVibration(false)   // vibriert direkt (Alarm), damit es auch ohne Benachrichtigungs-Erlaubnis spürbar ist
-            }
-        )
+        notifications.deleteNotificationChannel("airspace_alerts")   // Kanal der entfernten Luftraumwarnung (bis v1.2)
         generation = ++latestGeneration
         _state.value = ProviderState(running = true)
         scope.launch { settings.settings.collect { applySettings(it) } }
         scope.launch { tickEverySecond() }
-        scope.launch { airspaces.load() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -156,7 +139,6 @@ class VarioForegroundService : Service() {
             mock.stop()   // Test-Provider entfernen: Android nutzt wieder das Handy-GPS
             logger.close()
             notifications.cancel(NOTIFICATION_ID)
-            notifications.cancel(AIRSPACE_NOTIFICATION_ID)
             // Wurde der Dienst inzwischen neu gestartet, gehört der Zustand bereits der neuen Instanz
             if (generation == latestGeneration) _state.value = ProviderState()
         }
@@ -262,7 +244,6 @@ class VarioForegroundService : Service() {
             if (error == null) pushed = true else setMockFailure(error)
         }
         if (pushed) fused.push(location)
-        checkAirspace(p)
         val now = SystemClock.elapsedRealtime()
         _state.update {
             it.copy(
@@ -274,85 +255,6 @@ class VarioForegroundService : Service() {
                 mockStatus = if (pushed) MockStatus.UPDATING else it.mockStatus,
             )
         }
-    }
-
-    /**
-     * Luftraumprüfung für jede neue Tracer-Position. Die Benachrichtigung zeigt immer die schwerste aktuelle Warnung;
-     * laut (Vibration, Ton) nur bei neuen Warnungen, still aktualisiert sonst, entfernt, sobald nichts mehr betroffen ist.
-     */
-    private fun checkAirspace(p: GpsPosition) {
-        val s = settings.settings.value
-        val alerts = if (!s.airspaceWarnings) emptyList() else AirspaceMonitor.check(
-            airspaces.data.value.airspaces, LatLon(p.latitude, p.longitude), p.altitudeM, s.warnDistanceM.toDouble(),
-        )
-        if (alerts != _state.value.airspaceAlerts) _state.update { it.copy(airspaceAlerts = alerts) }
-        val alarms = alerts.filter { it.airspace.category.alarm }
-        val fresh = airspaceTracker.update(alarms, SystemClock.elapsedRealtime())
-        when {
-            alarms.isEmpty() -> clearAirspaceNotification()
-            fresh.isNotEmpty() -> {
-                vibrateAlarm()
-                showAirspaceNotification(alarms, fresh, silent = false)
-            }
-            alarms.first().airspace.id != shownAirspaceId -> showAirspaceNotification(alarms, emptyList(), silent = true)
-        }
-    }
-
-    private var shownAirspaceId: String? = null
-
-    private fun clearAirspaceNotification() {
-        if (shownAirspaceId == null) return
-        shownAirspaceId = null
-        notifications.cancel(AIRSPACE_NOTIFICATION_ID)
-    }
-
-    /** Vibration mit Alarm-Priorität – unabhängig davon, ob Benachrichtigungen erlaubt bzw. stummgeschaltet sind. */
-    private fun vibrateAlarm() {
-        val vibrator = getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator ?: return
-        val effect = android.os.VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500, 250, 500), -1)
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                vibrator.vibrate(effect, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(effect, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build())
-            }
-        }
-    }
-
-    private fun showAirspaceNotification(alarms: List<AirspaceAlert>, fresh: List<AirspaceAlert>, silent: Boolean) {
-        val top = alarms.first()
-        shownAirspaceId = top.airspace.id
-        val a = top.airspace
-        val title = if (top.level == AlertLevel.INSIDE) "⚠ Im Luftraum: ${a.name}" else "⚠ Luftraum in ${Instructions.distance(top.distanceM)}: ${a.name}"
-        val text = "${a.category.label} · ${a.limitsText}" + if (alarms.size > 1) " · insgesamt ${alarms.size} Lufträume" else ""
-        // Alle neuen Warnungen auflisten, damit z. B. ein nahes Sperrgebiet neben einer Kontrollzone nicht untergeht
-        val lines = (listOf(top) + fresh.filter { it !== top }).distinctBy { it.airspace.id }.take(5).map {
-            (if (it.level == AlertLevel.INSIDE) "Im Luftraum: " else "In ${Instructions.distance(it.distanceM)}: ") +
-                "${it.airspace.name} (${it.airspace.limitsText})"
-        }
-        val openApp = PendingIntent.getActivity(
-            this, 2,
-            Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(this, AIRSPACE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_gps)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.InboxStyle().also { style -> lines.forEach(style::addLine) }.setSummaryText(a.category.label))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setContentIntent(openApp)
-            .setOnlyAlertOnce(silent)
-            .setSilent(silent)
-            .build()
-        try {
-            notifications.notify(AIRSPACE_NOTIFICATION_ID, notification)
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Benachrichtigung nicht erlaubt", e)   // ohne Berechtigung bleibt die Anzeige in der App
-        }
-        if (!silent) event("Luftraumwarnung: $title")
     }
 
     private fun applySettings(s: AppSettings) {
@@ -435,11 +337,6 @@ class VarioForegroundService : Service() {
             }
             val fresh = isFresh()
             val hint = noDataHint()
-            // Ohne aktuelle Position bzw. bei ausgeschalteter Warnung keine Luftraumwarnung stehen lassen
-            if ((!fresh || !s.airspaceWarnings) && _state.value.airspaceAlerts.isNotEmpty()) {
-                _state.update { it.copy(airspaceAlerts = emptyList()) }
-            }
-            if (!fresh || !s.airspaceWarnings) clearAirspaceNotification()
             _state.update {
                 it.copy(
                     sentencesPerSecond = rate,
@@ -579,8 +476,6 @@ class VarioForegroundService : Service() {
         private const val EXTRA_NAME = "name"
         private const val CHANNEL_ID = "gps_provider"
         private const val NOTIFICATION_ID = 1
-        private const val AIRSPACE_CHANNEL_ID = "airspace_alerts"
-        private const val AIRSPACE_NOTIFICATION_ID = 2
         private const val MAX_RAW_LINES = 30
         private const val MAX_EVENTS = 50
 

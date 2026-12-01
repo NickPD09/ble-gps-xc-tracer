@@ -8,6 +8,8 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
@@ -48,11 +50,19 @@ class BleScanner(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")   // BLUETOOTH_SCAN wird unten geprüft
+    @SuppressLint("MissingPermission")   // Berechtigung wird unten geprüft
     fun start() {
         if (_scanning.value) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
-            _error.value = "Berechtigung „Geräte in der Nähe“ fehlt – siehe Einrichtung"
+        // Bis Android 11 gibt es „Geräte in der Nähe“ nicht: der BLE-Scan braucht dann Standortberechtigung und
+        // eingeschalteten Standort, sonst bleibt die Liste ohne Fehlermeldung leer
+        val legacy = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        val permission = if (legacy) Manifest.permission.ACCESS_FINE_LOCATION else Manifest.permission.BLUETOOTH_SCAN
+        if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
+            _error.value = (if (legacy) "Standortberechtigung" else "Berechtigung „Geräte in der Nähe“") + " fehlt – siehe Einrichtung"
+            return
+        }
+        if (legacy && context.getSystemService(LocationManager::class.java)?.isLocationEnabled != true) {
+            _error.value = "Standort ist ausgeschaltet – bis Android 11 findet die Gerätesuche nur mit eingeschaltetem Standort Geräte"
             return
         }
         val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter

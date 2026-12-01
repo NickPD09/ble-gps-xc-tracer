@@ -10,12 +10,12 @@ android {
 
     defaultConfig {
         applicationId = "at.htlybbs.blegps"
-        // Android 12 (API 31): neue Bluetooth-Berechtigungen BLUETOOTH_SCAN/CONNECT und
-        // ProviderProperties-API für Test-Provider. Ältere Versionen werden bewusst nicht unterstützt.
-        minSdk = 31
+        // Android 10 (API 29) wie im technischen Konzept, damit auch ältere Handys im Team laufen. Für Android 10/11
+        // gibt es eigene Wege bei Bluetooth-Berechtigungen (Standort statt „Geräte in der Nähe“) und Test-Provider.
+        minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     buildTypes {

@@ -133,7 +133,7 @@ N7 („Ziel erreicht“). Am echten Handy mit XC Tracer noch durchzuführen.
 | N7 | Ziel erreicht / Ende | Ziel erreichen bzw. „Navigation beenden“ | „Ziel erreicht“ bzw. Route verschwindet |
 | N8 | Luftlinie | Ziel wählen, „Luftlinie“, Navigation starten, seitlich weggehen; dann ohne Internet wiederholen | gerade Linie, Entfernung und Kurs; Linie beginnt immer an der aktuellen Position; Restzeit nur in Bewegung; offline ebenso (im Emulator bestanden, ohne Offline-Teil) |
 
-## 7. Gelände- und Luftraumtest (Version 1.1)
+## 7. Geländetest (Version 1.1; Luftraumtests seit Version 1.3 entfallen)
 
 **Nur am Boden bzw. als Beifahrer testen – im Flug nie auf die App verlassen.** Vorab im Emulator (21.10.2026,
 Android 15, GPS per `adb emu geo fix`) bestanden: L2, L3, L5, L6; L1 nur die Anzeige (Schalter nicht geprüft).
@@ -142,15 +142,32 @@ Am echten Handy und im Gelände noch durchzuführen.
 | Nr. | Test | Schritte | Erwartet |
 |---|---|---|---|
 | L1 | Gelände | Karte über den Alpen; Einstellung „Gelände anzeigen“ aus/ein; „Geneigte Ansicht“ ein | Höhen farbig mit Schummerung bzw. ohne; Karte gekippt |
-| L2 | Lufträume sichtbar | Raum Wien, Zoom 7 bis 16 | Rot/Orange/Blau/Gelb/Grün je Kategorie, Namen mit Höhenband in der Fläche |
-| L3 | Im Luftraum | Position 47,97528° N / 16,50868° O (LOR1 Seibersdorf), Höhe 300 m | rotes Banner „IM LUFTRAUM: LOR1 (SEIBERSDORF)“ + CTR LOWW, TMZ LOWW |
-| L4 | Annäherung | Position ca. 1,5 km außerhalb eines Sperrgebiets ohne weiteren Luftraum; Warnabstand 2 km, dann 1 km | Banner „Luftraum in 1,5 km“ bzw. bei 1 km keine Warnung für diesen Luftraum |
-| L5 | Offline | Flugmodus (Bluetooth wieder an), App neu starten | Lufträume und Banner bleiben, Hinweis „Keine Internetverbindung“, kein Absturz |
+| L5 | Offline | Flugmodus (Bluetooth wieder an), App neu starten | Hinweis „Keine Internetverbindung“, Position und Route sichtbar, kein Absturz |
 | L6 | Stil-Neuversuch | App ohne Netz starten, dann Netz einschalten | Grundkarte erscheint nach spätestens ca. 40 s wieder |
-| L7 | Warnung im Hintergrund | Tracer verbunden (Dienst läuft), Bildschirm aus, Position in ein Sperrgebiet | Benachrichtigung mit Vibration; nach 5 min Wiederholung, solange man drin ist |
-| L8 | Höhenband | Position unter bzw. über einem Höhenband (z. B. TMA LOWW 2.500–4.500 ft) | keine Warnung außerhalb des Bands (Zuschlag 100 m bzw. bei FL 250 m/10 %) |
-| L9 | Aktualisierung | Einstellungen → „Jetzt aktualisieren“ (mit Internet) | neues Datum und Anzahl der Lufträume, keine Fehlermeldung |
 | L10 | Höhenkarte | Berg-Knopf auf der Karte, Alpen und Flachland ansehen | kräftige Farben je 500 m passend zur Legende; Knopf erneut → normale Karte (im Emulator bestanden) |
+
+## 7a. Kompatibilität und Bedienung (Version 1.3)
+
+Auf möglichst unterschiedlichen Handys durchführen (Hersteller, Android 10/11 und 12+), Ergebnis je Gerät mit
+Modell und Android-Version in die Vorlage unten eintragen.
+
+Vorab im Emulator (01.12.2026, Debug-APK, ohne Bluetooth) bestanden: V1, V3, V4, V5, V6 und V8 auf Android 10
+(720×1280, kleines Handy), Android 12 (1600×2560, Tablet) und Android 15 (1080×2400). Dabei gefunden und behoben:
+Absturz unter Android 10 nach der Standortfreigabe (`LocationListener` → `LocationListenerCompat`) und der
+umbrechende Reiter „Einstellungen“ auf 360 dp breiten Handys. V2 und V7 brauchen Bluetooth und echte Handys.
+Der Release-Build enthält nur ARM-Bibliotheken und lässt sich im x86-Emulator nicht installieren.
+Die Karte braucht OpenGL ES 3.0 – der Emulator muss mit `-gpu host -feature GLESDynamicVersion` starten.
+
+| Nr. | Test | Schritte | Erwartet |
+|---|---|---|---|
+| V8 | Suche in den Einstellungen | Reiter Einstellungen, im Suchfeld „entwickler“ eingeben, danach „xyz“ | nur „Mock Location und Entwickleroptionen“ bleibt sichtbar; bei „xyz“ der Hinweis „Keine Einstellung … gefunden“ |
+| V1 | Installation | APK auf Handys mit Android 10, 11, 12+ installieren und starten | Installation klappt, Assistent erscheint, kein Absturz |
+| V2 | Bluetooth unter Android 10/11 | Assistent: Berechtigungen erteilen (nur Standort, kein „Geräte in der Nähe“), Standort an, Gerätesuche | XC Tracer wird gefunden; bei ausgeschaltetem Standort Hinweis statt leerer Liste |
+| V3 | Standortfreigabe | App-Info → Berechtigungen → Standort entziehen; App starten (GPS-Quelle „Automatisch“ oder „Smartphone“) | Android fragt nach dem Standort („Während der Nutzung der App“ wählbar) |
+| V4 | Standort einschalten | Standort am Handy ausschalten, App starten | Dialog „Standort aktivieren“; nach „OK“ erscheint die Smartphone-Position. Ohne Google-Dienste (z. B. Huawei): Standort-Einstellungen öffnen sich |
+| V5 | Nur extern | GPS-Quelle „Nur externes GPS“, Standort aus, App neu starten | keine Nachfrage |
+| V6 | Einstellungen | Reiter Einstellungen, Bereiche antippen | Bereiche klappen auf/zu; unter dem Titel der aktuelle Wert; „Mock Location und Entwickleroptionen“ ohne langes Scrollen erreichbar |
+| V7 | Mock Location unter Android 10/11 | Mock-App wählen, Tracer verbinden, Google Maps öffnen | blauer Punkt folgt dem Tracer (wie Test G1) |
 
 ## 8. Ergebnisvorlagen
 

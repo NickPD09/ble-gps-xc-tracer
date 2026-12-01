@@ -9,6 +9,9 @@
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 10/11: alte Bluetooth-Berechtigungen (ohne Nachfrage); der Scan braucht dort die Standortfreigabe -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
 
     <!-- Standort: Fused-Mock-Modus und Foreground-Service-Typ "location".
          FINE muss ab Android 12 immer zusammen mit COARSE angefragt werden. -->
@@ -20,8 +23,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Luftraumwarnung: Vibration in der App (Benachrichtigungen vibrieren über ihren Kanal) -->
-    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Karte (OpenFreeMap-Kacheln), Ortssuche (Nominatim) und Routing (OSRM/FOSSGIS); Netzstatus für den Offline-Hinweis -->
     <uses-permission android:name="android.permission.INTERNET" />

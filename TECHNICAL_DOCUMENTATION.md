@@ -10,17 +10,16 @@ Gilt für den Stand im Ordner `App_Quellcode`. Grundlage: Projekthandbuch v2.1, 
 |---|---|---|
 | Sprache, UI | Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01, Material 3) | Vorgabe; Kotlin 2.0 bringt den Compose-Compiler als Gradle-Plugin |
 | Build | Gradle 8.14.3 (Wrapper), AGP 8.9.1, JDK 17–24, Kotlin DSL | stabile, zueinander passende Versionen; Gradle 8.14 läuft auch unter JDK 24 (8.11 nicht) |
-| minSdk | **31 (Android 12)** | Vorgabe „Android 12 und neuer“; ab API 31 gibt es `BLUETOOTH_SCAN/CONNECT` und `ProviderProperties` für Test-Provider – keine Altlasten-Pfade nötig |
+| minSdk | **29 (Android 10)** (bis v1.2: 31) | wie im technischen Konzept (T4), damit auch ältere Handys laufen. Unter Android 12 gibt es eigene Wege: BLE-Scan mit Standortberechtigung und eingeschaltetem Standort statt `BLUETOOTH_SCAN/CONNECT` (Manifest: `BLUETOOTH`/`BLUETOOTH_ADMIN` bis API 30), Test-Provider über die ältere `addTestProvider`-Variante, `LocationCompat.isMock` |
 | target/compileSdk | 35 (Android 15) | Foreground-Service-Typen (Android 14+), Edge-to-Edge |
 | Weitere Bibliotheken | core-ktx 1.15.0, activity-compose 1.9.3, lifecycle 2.8.7, coroutines 1.9.0, play-services-location 21.3.0, material-icons-extended | |
 | Karte | MapLibre Android 13.0.0 (Paket `android-sdk-opengl`), Kartenstile von OpenFreeMap | Open Source, **kein API-Key, keine Kosten**; 13.0 bringt das Farbrelief (`ColorReliefLayer`), ab 13.1 bräuchte es Kotlin 2.2; OpenGL statt Vulkan (Standardpaket), weil Vulkan beim Verlassen der Karte abstürzte |
 | Gelände | Mapzen Terrain Tiles auf AWS Open Data (Terrarium-Kodierung) | frei ohne Key; Quelle für Farbrelief und Schummerung |
-| Lufträume | openAIP-Exporte (GeoJSON), Lizenz CC BY-NC 4.0 | frei für nicht-kommerzielle Nutzung mit Quellenangabe (in den Einstellungen angezeigt) |
 | Routing / Suche | OSRM-Server der FOSSGIS (`routing.openstreetmap.de`), Nominatim | frei nutzbar ohne Key bei geringer, nicht-kommerzieller Nutzung mit Quellenangabe |
 | Tests | JUnit 4.13.2, org.json 20240303 (nur Tests) | |
 
-Das technische Konzept schlug als Mindestversion Android 10 vor (T4). Umgesetzt ist Android 12 laut Vorgabe; die
-Entscheidung ist im Team zu bestätigen (OPEN_ISSUES.md).
+Das technische Konzept schlug als Mindestversion Android 10 vor (T4). Bis Version 1.2 war Android 12 umgesetzt; seit
+Version 1.3 (Besprechung 24.11.2026: „App kompatibel machen“) läuft die App ab Android 10.
 
 ## 2. Architektur
 
@@ -278,29 +277,17 @@ liefert Android auf dem GPS-Provider nämlich die eigenen simulierten Positionen
   0,8. Die Legende auf der Karte nutzt dieselbe Liste, Karte und Legende passen also immer zusammen. `setTerrain()`
   schaltet zwischen dezent, Höhenkarte und aus.
 
-### Lufträume (`airspace/`, `MapAirspace`)
+### Lufträume (entfernt in Version 1.3)
 
-- **Daten:** `OpenAipParser` liest die openAIP-GeoJSON-Exporte, ordnet jeden Typ einer `AirspaceCategory` zu
-  (`categoryOf`; im Zweifel darstellen) und behält nur Lufträume im Raum 45,4–50,2° N / 8,0–18,8° O.
-  `AirspaceRepository` lädt den heruntergeladenen Stand, sonst den eingebauten (`assets/airspace`, Datum in
-  `stand.txt`). Die Aktualisierung schreibt atomar (temporäre Datei, `fsync`, Umbenennen); beschädigte Dateien führen
-  zurück auf den eingebauten Stand.
-- **Warnlogik (`AirspaceMonitor`):** Vorauswahl über die Bounding-Box, dann Punkt-in-Polygon mit Löchern und
-  Randabstand (lokale Plattkarten-Näherung). Höhe: Grenzen über MSL ±100 m, Flugflächen ±max(250 m, 10 %) – verglichen
-  mit der GPS-Höhe, weil die Druckhöhe unbekannt ist; Grenzen über Grund vorsichtig (Untergrenze → ab Boden,
-  Obergrenze → unbegrenzt); ohne Höhe zählt nur die Fläche. Reihenfolge: Alarm vor Hinweis, „im Luftraum“ vor „in der
-  Nähe“, dann Schwere und Abstand. `AirspaceAlertTracker` meldet eine Warnung einmal, wiederholt sie nach 5 min und
-  vergisst sie nach 60 s außer Reichweite.
-- **Ausgabe:** Banner auf der Karte (`AirspaceBanner`), in den anderen Reitern als Leiste oben. Im Foreground Service
-  zusätzlich der Kanal „airspace_alerts“ (hohe Priorität, Vibration als Alarm). Ohne aktuelle Position ruhen die Warnungen.
-- **Darstellung:** Das GeoJSON wird im Hintergrund als Text gebaut (schneller als Java-Objekte über JNI) und gleich beim
-  Anlegen der Quelle übergeben. Flächen/Ränder (`airspace-source`) und Namen (`airspace-label-source`) haben **getrennte
-  Quellen**: Solange MapLibre auf Schriftzeichen wartet (offline, Ersatzstil ohne Schriften), liefert es keine Kachel der
-  betroffenen Quelle aus – mit gemeinsamer Quelle fehlten dann ab Zoom 8 ganze Lufträume. Die Namen stehen in der
-  Fläche (Punktplatzierung); entlang des Randes wurden sie fast nie platziert, weil gerade Randstücke innerhalb einer
-  Kachel selten lang genug sind. Schrift „Noto Sans Regular“ wie die Grundkarte.
+Die Luftraumanzeige mit Warnungen (Version 1.1–1.2, openAIP-Daten) wurde laut Besprechung vom 24.11.2026 entfernt:
+Paket `airspace/`, `MapAirspace`, `AirspaceBanner`, die eingebauten Daten unter `assets/airspace` und die zugehörigen
+Einstellungen. Beim Update löscht die App heruntergeladene Luftraumdaten (`files/airspace`) und den
+Benachrichtigungskanal „airspace_alerts“.
+
+### Ersatzstil ohne Internet
+
 - **Ersatzstil:** Lädt der Online-Stil nicht binnen 8 s, zeigt die Karte einen schlichten Offline-Stil ohne
-  Grundkarte, damit Lufträume, Route und Position sichtbar bleiben. Der Online-Stil wird alle 30 s erneut geladen,
+  Grundkarte, damit Route und Position sichtbar bleiben. Der Online-Stil wird alle 30 s erneut geladen,
   sobald sein Server antwortet.
 
 ### Suche und Routing
@@ -343,7 +330,7 @@ Bottom-Navigation mit vier Bereichen, Material 3, Dunkel (Standard) / Hell / wie
 | Karte | Suche, Live-Position, Quellenanzeige („Quelle: XC Tracer“), Hinweise bei fehlendem Fix/Offline, Zoom- und Positionstasten, Routenpanel (Verkehrsmittel, Entfernung, Restzeit, Ankunft, Start/Ende), Abbiegehinweis |
 | Geräte | Status in Klartext („Warte auf GPS-Signal …“, „Verbindung verloren – Wiederverbindung läuft“), Verbinden/Trennen, Auto-Connect, Gerätesuche |
 | GPS-Daten | Dashboard (km/h, Höhe, Genauigkeit, Satelliten), Position, Mock-Status; **Expertenbereich** (aufklappbar): Characteristic, MTU, Bytes/s, Satztyp, gültige Sätze/s, Prüfsummenfehler, Rohdaten, letztes BLE-Paket (Hex), GATT-Services, Log-Export, Ereignisse |
-| Einstellungen | GPS-Quelle, Mock Location mit Schritt-für-Schritt-Anleitung, Berechtigungen, Karte, Design, Einrichtungsassistent, Sicherheitshinweis |
+| Einstellungen | aufklappbare Bereiche (Antippen öffnet den Inhalt, darunter der aktuelle Wert): GPS-Quelle, Mock Location und Entwickleroptionen mit Schritt-für-Schritt-Anleitung, Berechtigungen, Karte, Design, Einrichtungsassistent; Sicherheitshinweis immer sichtbar |
 
 Beim ersten Start führt ein **Einrichtungsassistent** in 6 Schritten (Willkommen → Berechtigungen → XC Tracer suchen
 und verbinden → GPS-Fix → optional Mock Location → zur Karte). `FriendlyStatus` übersetzt technische Zustände und
@@ -376,11 +363,6 @@ durch Puffer, Parser und Merger (bei `#RX`-Zeilen in der Originalstückelung der
 - Routing ist Straßen-/Wegrouting, keine Luftfahrtnavigation. Sprachansagen gibt es nicht.
 - Debug-APK über 100 MB (unoptimiert, 4 CPU-Architekturen). Der Release-Build (R8, nur arm64-v8a/armeabi-v7a, mit dem
   Debug-Schlüssel signiert) hat ca. 27 MB; er läuft nicht auf x86-Emulatoren ohne ARM-Übersetzung.
-- **Lufträume:** keine NOTAMs, keine Aktivierungszeiten, keine kurzfristigen Sperren; Flugflächen werden mit der
-  GPS-Höhe verglichen; Grenzen über Grund ohne Geländemodell; Datenqualität laut openAIP; nur der eingebaute Raum
-  (AT und Grenzgebiete). Kein Ersatz für AIP, NOTAM oder ICAO-Karte, nicht für die Flugnavigation zugelassen.
-- Zonennamen brauchen Schriftzeichen vom Kartenserver. Scheitert eine Anfrage (z. B. offline), fordert MapLibre sie bis
-  zum App-Neustart nicht erneut an; Flächen, Ränder und Warnungen sind davon nicht betroffen.
 
 ## 12. Prüfungen am Entwicklungsrechner
 
@@ -432,3 +414,10 @@ am echten Handy und im Gelände.
 **Stand 21.10.2026 (Version 1.2):** 118 Unit-Tests bestanden (neu: Luftlinie ohne Routingdienst, Kurs und
 Himmelsrichtung). Emulator mit Release-APK: Update von 1.1 auf 1.2; Höhenkarte am Großglockner mit Legende; Luftlinie
 per langem Tippen (Entfernung, Kurs, Linie ab der neuen Position während der Navigation); Reiterwechsel ohne Absturz.
+
+**Version 1.3** (24.11.2026, Besprechung vom selben Tag): Lufträume entfernt, minSdk 29, Nachfrage nach Standortfreigabe
+und Einschalten des Standorts beim Smartphone-GPS, Einstellungen aufklappbar. `testDebugUnitTest` 104/104 bestanden
+(ohne den entfernten `AirspaceTest`), `lintDebug` ohne Fehler, `assembleDebug` und `assembleRelease` (ca. 26 MB)
+erfolgreich. Emulator (Android 15): Standort aus → Dialog „Standort aktivieren“, nach „OK“ Smartphone-Position;
+Standortberechtigung entzogen → Android fragt („Während der Nutzung der App“), danach sofort Position; Einstellungen
+klappen auf/zu. **Nicht geprüft:** Android 10/11 (kein Emulator-Image vorhanden) – Tests V1–V7 im TESTPLAN.

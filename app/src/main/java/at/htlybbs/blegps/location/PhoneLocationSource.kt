@@ -5,12 +5,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationCompat
+import androidx.core.location.LocationListenerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +34,8 @@ class PhoneLocationSource(private val context: Context) {
 
     private var running = false
 
-    private val listener = LocationListener { location -> onLocation(location) }
+    // Compat: bis Android 10 sind onProviderDisabled/-Enabled/onStatusChanged abstrakt – ein reines Lambda stürzt dort ab
+    private val listener = LocationListenerCompat { location -> onLocation(location) }
 
     /** @return null bei Erfolg, sonst der Grund, warum das Smartphone-GPS nicht verfügbar ist */
     @SuppressLint("MissingPermission")   // wird direkt davor geprüft
@@ -60,7 +62,7 @@ class PhoneLocationSource(private val context: Context) {
     }
 
     private fun onLocation(location: Location) {
-        if (location.isMock) {
+        if (LocationCompat.isMock(location)) {
             _blockedByMock.value = true
             return
         }

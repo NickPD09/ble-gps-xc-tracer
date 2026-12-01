@@ -9,8 +9,8 @@ Foreground Service weiter, auch bei ausgeschaltetem Bildschirm oder wenn Google 
 
 **So einfach:** App öffnen → XC Tracer verbinden → Position auf der Karte sehen → Ziel wählen → Navigation starten.
 
-> **Stand 21.10.2026 (Version 1.2):** 118 Unit-Tests bestanden, Release-APK gebaut, Emulator-Test (Android 15)
-> bestanden – auch Gelände, Höhenkarte, Lufträume, Luftraumwarnung und Luftlinie. Ein Test mit dem echten XC Tracer und auf einem echten
+> **Stand 24.11.2026 (Version 1.3):** Lufträume entfernt, läuft ab Android 10, fragt beim Smartphone-GPS nach
+> Standortfreigabe und Einschalten des Standorts, Einstellungen aufklappbar. 104 Unit-Tests bestanden. Ein Test mit dem echten XC Tracer und auf einem echten
 > Handy steht noch aus (siehe [OPEN_ISSUES.md](OPEN_ISSUES.md)).
 >
 > **Download für Handys:** https://github.com/NickPD09/ble-gps-xc-tracer/releases/latest/download/BLE-GPS-XC-Tracer.apk
@@ -23,9 +23,6 @@ Foreground Service weiter, auch bei ausgeschaltetem Bildschirm oder wenn Google 
 - **Gelände:** Höhen farbig (Grün → Braun → Weiß) mit Schummerung, optional geneigte Ansicht (echtes 3D kann
   MapLibre Native nicht). **Höhenkarte** per Berg-Knopf auf der Karte: kräftige Farben je 500 m (grün → gelb → orange
   → rot → lila → weiß) mit Legende in Metern
-- **Lufträume** (openAIP, Österreich und Nachbarländer): Sperr-, Gefahren-, Kontroll- und TMZ/RMZ-Gebiete farbig mit
-  Namen und Höhenband; **Warnung** bei Annäherung und im Luftraum (Banner, Vibration, Benachrichtigung) – siehe
-  [Lufträume und Gelände](#lufträume-und-gelände)
 - **Navigation:** Ortssuche (Nominatim), Ziel per langem Tippen, Route für Auto/Fahrrad/Fuß (OSRM) oder als
   **Luftlinie** (gerade Linie mit Entfernung, Kurs und Restzeit nach aktueller Geschwindigkeit, auch offline), Entfernung,
   Restzeit, Ankunftszeit, Abbiegehinweise, Erkennung und Neuberechnung bei Routenabweichung
@@ -40,32 +37,16 @@ Foreground Service weiter, auch bei ausgeschaltetem Bildschirm oder wenn Google 
 - GPS-Dashboard; Expertenbereich mit Rohdaten, GATT-UUIDs, Prüfsummenfehlern, Bytes/s; Log-Export und Diagnosemodus
 - Einrichtungsassistent beim ersten Start; Dunkel/Hell-Design
 
-## Lufträume und Gelände
+## Gelände
 
-> ⚠️ **Nur zur Orientierung.** Die Luftraumdaten stammen von openAIP (Lizenz CC BY-NC 4.0) und enthalten **keine
-> NOTAMs, keine Aktivierungszeiten und keine kurzfristigen Sperren**. Sie ersetzen weder AIP noch NOTAM noch die
-> ICAO-Karte; die App ist nicht für die Flugnavigation zugelassen.
-
-- **Farben:** Rot = Sperr-/Flugbeschränkungsgebiet (R, P) · Orange = Gefahrengebiet (D, TRA, TSA …) · Blau =
-  kontrollierter Luftraum, Freigabe nötig (CTR, TMA/CTA der Klassen A–D) · Gelb = Transponder-/Funkpflicht (TMZ, RMZ,
-  TIZ, ATZ) · Grün = Schutzgebiet (nur Hinweis, kein Alarm). Lufträume mit Untergrenze über ca. 3000 m sind blasser
-  und ohne Namen.
-- **Warnung:** „Luftraum in … km“ bei Annäherung (Warnabstand 1, 2 oder 5 km, Standard 2 km), „IM LUFTRAUM“
-  innerhalb. Die Höhe zählt mit Sicherheitszuschlag; Grenzen „über Grund“ werden vorsichtig gewertet, ohne Höhenwert
-  wird immer gewarnt. Läuft der Dienst (Tracer verbunden), kommen Vibration und Benachrichtigung auch bei
-  ausgeschaltetem Bildschirm. Ohne aktuelle Position ruhen die Warnungen.
-- **Daten:** eingebauter Stand 21.10.2026 (AT, DE, CH, IT, SI, CZ, SK, HU im Raum 45,4–50,2° N / 8,0–18,8° O). Mit
-  Internet aktualisiert die App automatisch, wenn der Stand älter als 7 Tage ist; sonst „Jetzt aktualisieren“ in den
-  Einstellungen.
-- **Offline:** Lufträume, Warnung und Position funktionieren ohne Internet. Die Hintergrundkarte kommt dann aus dem
-  Zwischenspeicher oder fehlt; Zonennamen erscheinen nur, wenn die Schrift schon einmal geladen wurde.
-- Lufträume, Warnungen, Warnabstand, Gelände und geneigte Ansicht lassen sich in den **Einstellungen** schalten.
+- Gelände und geneigte Ansicht lassen sich in den **Einstellungen** (Bereich „Karte“) schalten.
+- Die Luftraumanzeige mit Warnungen (Version 1.1–1.2) wurde in Version 1.3 entfernt (Besprechung 24.11.2026).
 
 ## Voraussetzungen
 
 | Was | Version |
 |---|---|
-| Android-Gerät | Android 12 (API 31) oder neuer, mit Bluetooth LE |
+| Android-Gerät | Android 10 (API 29) oder neuer, mit Bluetooth LE |
 | Android Studio | Meerkat (2024.3.1) oder neuer, mit Android SDK Platform 35 |
 | JDK | 17 oder 21 (in Android Studio enthalten); auf der Konsole geht auch JDK 24 |
 | Hardware | XC Tracer Mini IV GPS (BLE-Ausgabe mit Position, siehe unten) |

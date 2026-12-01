@@ -3,7 +3,6 @@ package at.htlybbs.blegps.ui
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,7 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.htlybbs.blegps.model.ConnectionState
 
@@ -136,7 +134,7 @@ private fun PermissionStep(vm: MainViewModel) {
         Step("Bluetooth eingeschaltet", setup.bluetoothEnabled, if (setup.bluetoothEnabled) "Bluetooth ist an." else "Bluetooth ist aus.") {
             if (!setup.bluetoothEnabled) {
                 Button(onClick = {
-                    val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                    val allowed = Manifest.permission.BLUETOOTH_CONNECT !in setup.missingPermissions   // bis Android 11 nie fehlend
                     if (allowed) enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
                     else openSettings(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 }) { Text("Bluetooth einschalten") }

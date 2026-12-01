@@ -5,21 +5,11 @@ import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.Color
-import at.htlybbs.blegps.airspace.AirspaceCategory
-import at.htlybbs.blegps.airspace.AirspaceRepository
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -30,13 +20,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -45,12 +40,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import at.htlybbs.blegps.data.GpsSourceMode
 import at.htlybbs.blegps.data.MapStyle
@@ -59,7 +56,7 @@ import at.htlybbs.blegps.model.MockStatus
 import at.htlybbs.blegps.navigation.NominatimSearch
 import at.htlybbs.blegps.navigation.OsrmRouter
 
-/** Einstellungen: GPS-Quelle, Mock Location, Berechtigungen, Karte, Design und Einrichtungshilfe. */
+/** Einstellungen: aufklappbare Bereiche (GPS-Quelle, Mock Location, Berechtigungen, Karte, Design, Einrichtungshilfe). */
 @Composable
 fun SettingsScreen(vm: MainViewModel, onRestartOnboarding: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -75,7 +72,32 @@ fun SettingsScreen(vm: MainViewModel, onRestartOnboarding: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SectionCard("GPS-Quelle für Karte und Navigation") {
+        var query by rememberSaveable { mutableStateOf("") }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Einstellungen durchsuchen") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Suche leeren") }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+        )
+        // Stichwörter je Bereich: Titel plus die Begriffe, die erst im aufgeklappten Bereich stehen
+        val showSource = matchesSearch(query, "GPS-Quelle für Karte und Navigation XC Tracer Smartphone Handy automatisch extern")
+        val showMock = matchesSearch(query, "Mock Location und Entwickleroptionen Entwicklerfunktionen simulierter Standort Google Maps Fused Build-Nummer Telefoninfo")
+        val showPermissions = matchesSearch(query, "Berechtigungen Bluetooth Standort Benachrichtigungen Akku-Optimierung erlauben")
+        val showMap = matchesSearch(query, "Karte Kartenstil Gelände Höhen geneigte Ansicht Bewegungsrichtung drehen Norden " + MapStyle.entries.joinToString(" ") { it.label })
+        val showDesign = matchesSearch(query, "Design Farben Theme " + ThemeMode.entries.joinToString(" ") { it.label })
+        val showHelp = matchesSearch(query, "Einrichtungshilfe Einrichtungsassistent Assistent Verbindung GPS-Test")
+        val showNote = matchesSearch(query, "Wichtiger Hinweis Navigation Luft Gleitschirm Segelflug")
+        if (!(showSource || showMock || showPermissions || showMap || showDesign || showHelp || showNote)) {
+            Text("Keine Einstellung zu „${query.trim()}“ gefunden.", style = MaterialTheme.typography.bodyMedium)
+        }
+
+        if (showSource) ExpandableCard("GPS-Quelle für Karte und Navigation", settings.sourceMode.label) {
             GpsSourceMode.entries.forEach { mode ->
                 ChoiceRow(
                     label = mode.label,
@@ -98,18 +120,16 @@ fun SettingsScreen(vm: MainViewModel, onRestartOnboarding: () -> Unit) {
             }
         }
 
-        AirspaceSection(vm, settings)
-
         val mockLabel = when {
             provider.running -> provider.mockStatus.label
             settings.mockEnabled -> "Bereit – startet beim Verbinden"
             else -> MockStatus.OFF.label
         }
-        MockLocationSection(vm, settings.mockEnabled, settings.fusedEnabled, setup, mockLabel, provider.mockMessage, context)
+        if (showMock) MockLocationSection(vm, settings.mockEnabled, settings.fusedEnabled, setup, mockLabel, provider.mockMessage, context)
 
-        PermissionSection(vm, setup, context)
+        if (showPermissions) PermissionSection(vm, setup, context)
 
-        SectionCard("Karte") {
+        if (showMap) ExpandableCard("Karte", settings.mapStyle.label) {
             MapStyle.entries.forEach { style ->
                 ChoiceRow(style.label, null, settings.mapStyle == style) { vm.setMapStyle(style) }
             }
@@ -134,82 +154,22 @@ fun SettingsScreen(vm: MainViewModel, onRestartOnboarding: () -> Unit) {
             )
         }
 
-        SectionCard("Design") {
+        if (showDesign) ExpandableCard("Design", settings.themeMode.label) {
             ThemeSelector(settings.themeMode, vm::setThemeMode)
         }
 
-        SectionCard("Einrichtungshilfe") {
+        if (showHelp) ExpandableCard("Einrichtungshilfe", "Assistent für Berechtigungen, Verbindung und GPS-Test") {
             Text("Der Assistent führt Schritt für Schritt durch Berechtigungen, Verbindung und GPS-Test.", style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(onClick = onRestartOnboarding) { Text("Einrichtungsassistent starten") }
         }
 
-        SectionCard("Wichtiger Hinweis") {
+        if (showNote) SectionCard("Wichtiger Hinweis") {
             Text(
                 "Die Navigation nutzt Straßen-, Rad- und Fußwegrouting (OpenStreetMap). Sie ist nicht für die Navigation " +
                     "in der Luft geeignet (Gleitschirm, Segelflug) und ersetzt keine zugelassene Luftfahrtnavigation.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-    }
-}
-
-/** Luftraum: Anzeige, Warnung, Warnabstand, Legende, Datenstand und deutlicher Hinweis auf die Grenzen der Daten. */
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun AirspaceSection(vm: MainViewModel, settings: at.htlybbs.blegps.data.AppSettings) {
-    val data by vm.airspaceData.collectAsStateWithLifecycle()
-    SectionCard("Luftraum: Sperr- und Kontrollzonen") {
-        SwitchRow("Lufträume auf der Karte anzeigen", settings.showAirspace, vm::setShowAirspace)
-        SwitchRow(
-            "Warnen bei Annäherung",
-            settings.airspaceWarnings,
-            vm::setAirspaceWarnings,
-            "Roter bzw. oranger Warnbalken, Vibration und Benachrichtigung – mit verbundenem XC Tracer auch bei " +
-                "ausgeschaltetem Bildschirm.",
-        )
-        Text("Warnabstand zum Rand", style = MaterialTheme.typography.bodyLarge)
-        val distances = listOf(1_000, 2_000, 5_000)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            distances.forEachIndexed { i, d ->
-                SegmentedButton(
-                    selected = settings.warnDistanceM == d,
-                    onClick = { vm.setWarnDistance(d) },
-                    shape = SegmentedButtonDefaults.itemShape(i, distances.size),
-                    enabled = settings.airspaceWarnings,
-                ) { Text("${d / 1000} km") }
-            }
-        }
-        Text(
-            "Für Gleitschirme reichen meist 1–2 km; für Segelflugzeuge 5 km (bei 100 km/h knapp 3 Minuten).",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AirspaceCategory.entries.forEach { c ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(14.dp).background(Color(android.graphics.Color.parseColor(c.color)), RoundedCornerShape(3.dp)))
-                    Text(c.label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        InfoRow("Datenstand", "${data.dateText} (" + (if (data.builtIn) "in der App enthalten" else "heruntergeladen") + ")")
-        InfoRow("Lufträume", "${data.airspaces.size} (Österreich und Grenzgebiete)")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = vm::updateAirspace, enabled = !data.updating) { Text("Jetzt aktualisieren") }
-            if (data.updating) CircularProgressIndicator(Modifier.padding(start = 12.dp).size(20.dp), strokeWidth = 2.dp)
-        }
-        data.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
-            Text(
-                "Nur zur Information – ersetzt keine Flugvorbereitung mit den offiziellen Unterlagen (AIP Austria, NOTAM, " +
-                    "Luftfahrtkarte ICAO 1:500.000). Aktivierungszeiten von Beschränkungs-, Gefahren- und TRA-Gebieten " +
-                    "sowie NOTAMs sind nicht berücksichtigt: Alle Gebiete werden so dargestellt, als wären sie aktiv. " +
-                    "Flugflächen und Höhen über Grund werden nur näherungsweise und vorsichtig umgerechnet. Daten ohne Gewähr.",
-                Modifier.padding(12.dp),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Text(AirspaceRepository.ATTRIBUTION, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -223,7 +183,7 @@ private fun MockLocationSection(
     message: String?,
     context: Context,
 ) {
-    SectionCard("Mock Location (Standort für andere Apps)") {
+    ExpandableCard("Mock Location und Entwickleroptionen", status) {
         Text(
             "Stellt die Position des XC Tracer als Android-Standort bereit, z. B. für Google Maps. " +
                 "Für die Karte in dieser App ist das nicht nötig.",
@@ -260,7 +220,8 @@ private fun MockLocationSection(
 private fun PermissionSection(vm: MainViewModel, setup: SetupStatus, context: Context) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.refreshSetup() }
     val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshSetup() }
-    SectionCard("Berechtigungen") {
+    val ok = setup.missingPermissions.isEmpty() && setup.bluetoothEnabled && setup.locationEnabled
+    ExpandableCard("Berechtigungen", if (ok) "Alles erlaubt und eingeschaltet" else "Etwas fehlt – antippen") {
         Step(
             "App-Berechtigungen",
             setup.missingPermissions.isEmpty(),
@@ -279,7 +240,7 @@ private fun PermissionSection(vm: MainViewModel, setup: SetupStatus, context: Co
             "Bluetooth: ${onOff(setup.bluetoothEnabled)} · Standort: ${onOff(setup.locationEnabled)}") {
             if (!setup.bluetoothEnabled) {
                 Button(onClick = {
-                    val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                    val allowed = Manifest.permission.BLUETOOTH_CONNECT !in setup.missingPermissions   // bis Android 11 nie fehlend
                     if (allowed) enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
                     else openSettings(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 }) { Text("Bluetooth an") }
@@ -349,6 +310,10 @@ fun Step(title: String, done: Boolean, text: String, actions: @Composable () -> 
 }
 
 private fun onOff(on: Boolean) = if (on) "an" else "aus"
+
+/** Suche in den Einstellungen: Jedes Suchwort muss in den Stichwörtern des Bereichs vorkommen; leere Suche zeigt alles. */
+internal fun matchesSearch(query: String, keywords: String): Boolean =
+    query.trim().split(Regex("\\s+")).all { keywords.contains(it, ignoreCase = true) }
 
 /** Einstellungsseiten fehlen bei manchen Herstellern; dann die allgemeinen Einstellungen öffnen. */
 fun openSettings(context: Context, intent: Intent) {

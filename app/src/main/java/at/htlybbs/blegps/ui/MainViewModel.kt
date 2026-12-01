@@ -12,17 +12,10 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import at.htlybbs.blegps.airspace.AirspaceAlert
-import at.htlybbs.blegps.airspace.AirspaceAlertTracker
-import at.htlybbs.blegps.airspace.AirspaceData
-import at.htlybbs.blegps.airspace.AirspaceMonitor
-import at.htlybbs.blegps.airspace.AirspaceRepository
 import at.htlybbs.blegps.ble.BleScanner
 import at.htlybbs.blegps.data.AppSettings
 import at.htlybbs.blegps.data.GpsSourceMode
@@ -47,6 +40,7 @@ import at.htlybbs.blegps.service.VarioForegroundService
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,10 +56,15 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-/** Laufzeitberechtigungen ab Android 12 (Benachrichtigungen erst ab Android 13). */
+/**
+ * Laufzeitberechtigungen. „Geräte in der Nähe“ (Bluetooth) gibt es erst ab Android 12 – davor deckt die
+ * Standortberechtigung den BLE-Scan ab. Benachrichtigungen erst ab Android 13.
+ */
 val REQUIRED_PERMISSIONS: List<String> = buildList {
-    add(Manifest.permission.BLUETOOTH_SCAN)
-    add(Manifest.permission.BLUETOOTH_CONNECT)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        add(Manifest.permission.BLUETOOTH_SCAN)
+        add(Manifest.permission.BLUETOOTH_CONNECT)
+    }
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -129,22 +128,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         GpsSourceSelector.select(s.sourceMode, ext, ph, SystemClock.elapsedRealtime())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SourceState(null, false, "Kein GPS-Signal"))
 
-    // ---------- Luftraum ----------
-
-    private val airspaceRepo = AirspaceRepository.get(application)
-    val airspaceData: StateFlow<AirspaceData> = airspaceRepo.data
-    private val airspaceTracker = AirspaceAlertTracker()
-
-    /**
-     * Lufträume um die gerade verwendete Position (XC Tracer oder Smartphone), nur bei aktueller Position.
-     * Unabhängig von Mock Location; der Hintergrunddienst prüft die Tracer-Position zusätzlich für Benachrichtigungen.
-     */
-    val airspaceAlerts: StateFlow<List<AirspaceAlert>> = combine(source, airspaceRepo.data, settings) { src, data, s ->
-        val fix = src.usable
-        if (!s.airspaceWarnings || fix == null) emptyList()
-        else AirspaceMonitor.check(data.airspaces, LatLon(fix.latitude, fix.longitude), fix.altitudeM, s.warnDistanceM.toDouble())
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     // ---------- Navigation ----------
 
     val navigation = NavigationController(OsrmRouter())
@@ -188,39 +171,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         // Smartphone-GPS nur bei Bedarf: Quelle erlaubt es und die Oberfläche ist sichtbar
         viewModelScope.launch { settings.collect { updatePhoneSource() } }
-        // Luftraumdaten laden und wöchentlich aktualisieren (eingebauter Stand gilt bis dahin)
-        viewModelScope.launch {
-            airspaceRepo.load()
-            if (_online.value) airspaceRepo.updateIfOld()
-        }
-        // Neue Luftraumwarnungen spürbar machen. Läuft der Dienst, warnt er selbst (Vibration + Benachrichtigung,
-        // auch bei ausgeschaltetem Bildschirm); sonst – also nur mit Smartphone-GPS – vibriert die App.
-        viewModelScope.launch {
-            airspaceAlerts.collect { alerts ->
-                val fresh = airspaceTracker.update(alerts.filter { it.airspace.category.alarm }, SystemClock.elapsedRealtime())
-                if (fresh.isNotEmpty() && !provider.value.running && uiVisible) vibrate()
-            }
-        }
+        // Heruntergeladene Luftraumdaten der entfernten Luftraumfunktion (bis v1.2) löschen
+        viewModelScope.launch(Dispatchers.IO) { File(application.filesDir, "airspace").deleteRecursively() }
     }
 
     /** Von der Activity: Oberfläche sichtbar bzw. verdeckt (Akku: Smartphone-GPS nur im Vordergrund). */
-    fun updateAirspace() {
-        viewModelScope.launch {
-            airspaceRepo.update()?.let(::showMessage) ?: showMessage("Luftraumdaten aktualisiert (Stand ${airspaceRepo.data.value.dateText})")
-        }
-    }
-
-    fun setShowAirspace(show: Boolean) = settingsRepository.update { it.copy(showAirspace = show) }
-
-    fun setAirspaceWarnings(enabled: Boolean) = settingsRepository.update { it.copy(airspaceWarnings = enabled) }
-
-    fun setWarnDistance(meters: Int) = settingsRepository.update { it.copy(warnDistanceM = meters) }
-
-    private fun vibrate() {
-        val vibrator = app.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
-        runCatching { vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500, 250, 500), -1)) }
-    }
-
     fun setUiVisible(visible: Boolean) {
         uiVisible = visible
         updatePhoneSource()

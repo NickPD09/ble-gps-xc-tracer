@@ -48,9 +48,6 @@ data class AppSettings(
     val showTerrain: Boolean = true,      // Höhenfarben und Schattierung
     val tiltView: Boolean = false,        // geneigte Kartenansicht (Perspektive, kein echtes 3D)
     val heightMap: Boolean = false,       // Höhenkarte: kräftige Farben je Höhenstufe mit Legende
-    val showAirspace: Boolean = true,     // Lufträume auf der Karte
-    val airspaceWarnings: Boolean = true, // Warnung bei Annäherung
-    val warnDistanceM: Int = 2_000,       // Warnabstand zum Luftraumrand
     val travelProfile: TravelProfile = TravelProfile.CAR,
     val onboardingDone: Boolean = false,
 )
@@ -82,9 +79,6 @@ class SettingsRepository private constructor(context: Context) {
             putBoolean(KEY_TERRAIN, s.showTerrain)
             putBoolean(KEY_TILT, s.tiltView)
             putBoolean(KEY_HEIGHT_MAP, s.heightMap)
-            putBoolean(KEY_AIRSPACE, s.showAirspace)
-            putBoolean(KEY_AIRSPACE_WARN, s.airspaceWarnings)
-            putInt(KEY_WARN_DISTANCE, s.warnDistanceM)
             putString(KEY_PROFILE, s.travelProfile.name)
             putBoolean(KEY_ONBOARDING, s.onboardingDone)
         }
@@ -113,9 +107,6 @@ class SettingsRepository private constructor(context: Context) {
         showTerrain = prefs.getBoolean(KEY_TERRAIN, true),
         tiltView = prefs.getBoolean(KEY_TILT, false),
         heightMap = prefs.getBoolean(KEY_HEIGHT_MAP, false),
-        showAirspace = prefs.getBoolean(KEY_AIRSPACE, true),
-        airspaceWarnings = prefs.getBoolean(KEY_AIRSPACE_WARN, true),
-        warnDistanceM = prefs.getInt(KEY_WARN_DISTANCE, 2_000),
         travelProfile = enumOr(prefs.getString(KEY_PROFILE, null), TravelProfile.CAR),
         // Wer die App schon eingerichtet hat (Gerät gewählt), sieht den Assistenten nicht erneut
         onboardingDone = prefs.getBoolean(KEY_ONBOARDING, prefs.contains(KEY_ADDRESS)),
@@ -140,9 +131,6 @@ class SettingsRepository private constructor(context: Context) {
         private const val KEY_TERRAIN = "show_terrain"
         private const val KEY_TILT = "tilt_view"
         private const val KEY_HEIGHT_MAP = "height_map"
-        private const val KEY_AIRSPACE = "show_airspace"
-        private const val KEY_AIRSPACE_WARN = "airspace_warnings"
-        private const val KEY_WARN_DISTANCE = "warn_distance_m"
         private const val KEY_PROFILE = "travel_profile"
         private const val KEY_ONBOARDING = "onboarding_done"
 

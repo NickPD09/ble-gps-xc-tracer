@@ -1,7 +1,14 @@
 package at.htlybbs.blegps.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,11 +40,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import at.htlybbs.blegps.data.GpsSourceMode
 import at.htlybbs.blegps.model.MockStatus
 import at.htlybbs.blegps.model.ProviderState
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
+import com.google.android.gms.location.Priority
 
 enum class Tab(val label: String, val icon: ImageVector) {
     MAP("Karte", Icons.Filled.Map),
@@ -52,7 +69,6 @@ fun MainScreen(vm: MainViewModel) {
     val provider by vm.provider.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    val airspaceAlerts by vm.airspaceAlerts.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -81,20 +97,14 @@ fun MainScreen(vm: MainViewModel) {
         return
     }
 
+    PhoneGpsPrompt(vm, settings.sourceMode)
+
     Scaffold(
         topBar = {
             // Nur einfügen, wenn etwas zu zeigen ist: eine leere Kopfzeile würde dem Inhalt den Abstand zur
             // Statusleiste nehmen (Scaffold rechnet dann mit der Kopfzeilenhöhe 0)
-            val airspaceBar = airspaceAlerts.isNotEmpty() && tab != Tab.MAP
-            val mockBar = provider.mockActive && tab != Tab.MAP
-            if (airspaceBar || mockBar) {
-                Column {
-                    // Luftraumwarnung in jedem Bereich sichtbar (auf der Karte groß im Kartenbereich)
-                    if (airspaceBar) AirspaceBanner(airspaceAlerts, compact = true, modifier = Modifier.statusBarsPadding())
-                    // Auf der Karte zeigt ein eigener Hinweis den simulierten Standort an
-                    if (mockBar) MockBanner(provider, statusBarPadding = !airspaceBar)
-                }
-            }
+            // Auf der Karte zeigt ein eigener Hinweis den simulierten Standort an
+            if (provider.mockActive && tab != Tab.MAP) MockBanner(provider)
         },
         bottomBar = {
             NavigationBar {
@@ -103,7 +113,8 @@ fun MainScreen(vm: MainViewModel) {
                         selected = tab == t,
                         onClick = { tab = t },
                         icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(t.label) },
+                        // Einzeilig und ohne Zeichenabstand: „Einstellungen“ brach auf 360 dp breiten Handys um
+                        label = { Text(t.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, letterSpacing = 0.sp) },
                     )
                 }
             }
@@ -124,7 +135,7 @@ fun MainScreen(vm: MainViewModel) {
 
 /** Unübersehbarer Hinweis, solange Android simulierte Standorte dieser App verwendet. */
 @Composable
-fun MockBanner(provider: ProviderState, modifier: Modifier = Modifier, statusBarPadding: Boolean = true) {
+fun MockBanner(provider: ProviderState, modifier: Modifier = Modifier) {
     Surface(
         modifier,
         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -133,7 +144,7 @@ fun MockBanner(provider: ProviderState, modifier: Modifier = Modifier, statusBar
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (statusBarPadding) Modifier.statusBarsPadding() else Modifier)
+                .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -145,5 +156,47 @@ fun MockBanner(provider: ProviderState, modifier: Modifier = Modifier, statusBar
                 style = MaterialTheme.typography.labelLarge,
             )
         }
+    }
+}
+
+/**
+ * Smartphone-GPS (Quelle „Automatisch“ oder „Smartphone“): Fehlt die Standortberechtigung, fragt Android nach
+ * („Während der Nutzung der App“); ist der Standort am Handy aus, bietet der Systemdialog das Einschalten an.
+ * Nur einmal je App-Start bzw. Quellenwechsel – wer ablehnt, wird nicht ständig erneut gefragt.
+ */
+@Composable
+private fun PhoneGpsPrompt(vm: MainViewModel, mode: GpsSourceMode) {
+    val context = LocalContext.current
+    var askedFor by rememberSaveable { mutableStateOf<GpsSourceMode?>(null) }
+    val enableLocation = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { vm.refreshSetup() }
+
+    fun askLocationOn() {
+        if (context.getSystemService(LocationManager::class.java).isLocationEnabled) return
+        val request = LocationSettingsRequest.Builder()
+            .addLocationRequest(LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000).build())
+            .build()
+        LocationServices.getSettingsClient(context).checkLocationSettings(request).addOnFailureListener { e ->
+            if (e is ResolvableApiException) {
+                enableLocation.launch(IntentSenderRequest.Builder(e.resolution).build())
+            } else {
+                // Ohne Google-Play-Dienste (z. B. Huawei) gibt es den Dialog nicht: direkt zur Standort-Einstellung
+                vm.showMessage("Standort ist ausgeschaltet – bitte einschalten, damit das Smartphone-GPS funktioniert")
+                openSettings(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            }
+        }
+    }
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        vm.refreshSetup()
+        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) askLocationOn()
+    }
+
+    LaunchedEffect(mode) {
+        if (mode == GpsSourceMode.EXTERNAL) askedFor = null
+        if (mode == GpsSourceMode.EXTERNAL || askedFor == mode) return@LaunchedEffect
+        askedFor = mode   // gespeichert: Drehen des Bildschirms fragt nicht erneut
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine) askLocationOn()
+        else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 }
