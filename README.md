@@ -11,7 +11,7 @@ Ohne XC Tracer funktioniert die Karte mit dem GPS des Handys.
 ## Download
 
 **[⬇ BLE-GPS-XC-Tracer.apk herunterladen](https://github.com/NickPD09/ble-gps-xc-tracer/releases/latest/download/BLE-GPS-XC-Tracer.apk)**
-(Version 1.2, ca. 27 MB, Android 12 oder neuer)
+(Version 1.3, ca. 26 MB, Android 10 oder neuer)
 
 ## Installation
 

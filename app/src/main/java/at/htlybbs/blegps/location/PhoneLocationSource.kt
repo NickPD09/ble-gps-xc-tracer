@@ -83,7 +83,7 @@ class PhoneLocationSource(private val context: Context) {
 
     /**
      * Höhe über Meer. Location.altitude ist die Ellipsoidhöhe (in Österreich ca. 45–50 m über MSL); ab Android 14
-     * liefert das System die Meereshöhe direkt. Sonst bleibt die Ellipsoidhöhe – die Luftraumprüfung hat dafür Puffer.
+     * liefert das System die Meereshöhe direkt. Sonst bleibt die Ellipsoidhöhe, also ca. 45–50 m zu hoch.
      */
     private fun mslAltitude(location: Location): Double? = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && location.hasMslAltitude() -> location.mslAltitudeMeters
